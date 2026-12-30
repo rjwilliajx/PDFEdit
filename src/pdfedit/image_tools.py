@@ -1,53 +1,43 @@
 from PySide6.QtWidgets import (
-    QComboBox,
-    QDialog,
-    QFileDialog,
-    QFormLayout,
-    QPushButton,
-    QVBoxLayout,
+    QComboBox, QDialog, QFileDialog, QFormLayout,
+    QDialogButtonBox, QVBoxLayout,
 )
 
 
-def create_image_content(parent):
-    image_path, _ = QFileDialog.getOpenFileName(
-        parent,
-        "Select Image",
-        "",
-        "Images (*.png *.jpg *.jpeg *.bmp)"
+def choose_image_path(parent, title="Select Image"):
+    path, _ = QFileDialog.getOpenFileName(
+        parent, title, "", "Images (*.png *.jpg *.jpeg *.bmp)"
     )
-
-    if not image_path:
-        return None
+    return path or None
 
 
+def choose_image_size(parent, default_size="Small", title="Add Image"):
     dialog = QDialog(parent)
-    dialog.setWindowTitle("Add Image")
-
+    dialog.setWindowTitle(title)
     size_dropdown = QComboBox()
-    size_dropdown.addItems([
-        "Small",
-        "Medium",
-        "Large",
-        "X-Large",
-    ])
-
+    size_dropdown.addItems(["Small", "Medium", "Large", "X-Large"])
+    size_dropdown.setCurrentText(default_size)
     form_layout = QFormLayout()
     form_layout.addRow("Image Size:", size_dropdown)
-
-    add_button = QPushButton("Add Image")
-    add_button.clicked.connect(dialog.accept)
-
-    layout = QVBoxLayout()
+    buttons = QDialogButtonBox(
+        QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+    )
+    buttons.button(QDialogButtonBox.StandardButton.Ok).setText(
+        "Add Image" if title == "Add Image" else "Resize Image"
+    )
+    buttons.accepted.connect(dialog.accept)
+    buttons.rejected.connect(dialog.reject)
+    layout = QVBoxLayout(dialog)
     layout.addLayout(form_layout)
-    layout.addWidget(add_button)
+    layout.addWidget(buttons)
+    return size_dropdown.currentText() if dialog.exec() else None
 
-    dialog.setLayout(layout)
 
-    if dialog.exec():
-        return {
-            "type": "Image",
-            "image_path": image_path,
-            "size": size_dropdown.currentText(),
-        }
-
-    return None
+def create_image_content(parent):
+    path = choose_image_path(parent)
+    if not path:
+        return None
+    size = choose_image_size(parent)
+    if size is None:
+        return None
+    return {"type": "Image", "image_path": path, "size": size}

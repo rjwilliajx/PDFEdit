@@ -80,3 +80,127 @@ def replace_selected_image(
     )
 
     return True
+
+# * Reposition an existing PDF image.
+def move_selected_image(
+    document,
+    page_number,
+    selected_image,
+    delta_x,
+    delta_y,
+):
+
+    if document is None or selected_image is None:
+        print("Move rejected: No document or selected image.")
+        return None
+
+    if selected_image.get("type") != "Image":
+        print("Move rejected: Selected content is not an image.")
+        return None
+
+    working_document = None
+
+    try:
+
+        working_document = fitz.open(
+            "pdf",
+            document.tobytes(),
+        )
+
+        page = working_document.load_page(page_number)
+
+        original_rect = fitz.Rect(
+            selected_image["bounds"]
+        )
+
+        destination_rect = original_rect + (
+            delta_x,
+            delta_y,
+            delta_x,
+            delta_y,
+        )
+
+        if not page.rect.contains(destination_rect):
+            print("Move rejected: Destination outside page bounds.")
+            print(f"Destination: {destination_rect}")
+            print(f"Page bounds: {page.rect}")
+            working_document.close()
+            return None
+
+        xref = selected_image["xref"]
+
+        # * Prevent unintended changes to reused images.
+        occurrences = page.get_image_rects(xref)
+
+        if len(occurrences) != 1:
+            print(
+                f"Move rejected: Found {len(occurrences)} "
+                f"image occurrences for XREF {xref}."
+            )
+            working_document.close()
+            return None
+
+        for other_page in working_document:
+
+            if other_page.number == page_number:
+                continue
+
+            if other_page.get_image_rects(xref):
+                print(
+                    f"Move rejected: Image shared with "
+                    f"page {other_page.number + 1}."
+                )
+                working_document.close()
+                return None
+
+        # * Capture the original image and transparency.
+        image_data = working_document.extract_image(xref)
+
+        if not image_data:
+            print(f"Move rejected: Unable to extract image XREF {xref}.")
+            working_document.close()
+            return None
+
+        image_stream = image_data["image"]
+
+        mask_xref = image_data.get("smask", 0)
+
+        if mask_xref:
+
+            image_pixmap = fitz.Pixmap(
+                working_document,
+                xref,
+            )
+
+            mask_pixmap = fitz.Pixmap(
+                working_document,
+                mask_xref,
+            )
+
+            combined_pixmap = fitz.Pixmap(
+                image_pixmap,
+                mask_pixmap,
+            )
+
+            image_stream = combined_pixmap.tobytes("png")
+
+        # * Remove the original image.
+        page.delete_image(xref)
+
+        # * Insert the image at its new position.
+        page.insert_image(
+            destination_rect,
+            stream=image_stream,
+            keep_proportion=False,
+        )
+
+        return working_document
+
+    except Exception as error:
+
+        if working_document is not None:
+            working_document.close()
+
+        print(f"Image repositioning failed: {error}")
+
+        return None

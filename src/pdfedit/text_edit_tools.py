@@ -1,8 +1,14 @@
+
 # * PDF text-editing helper functions.
 
 import fitz
 
-from font_tools import line_height_to_factor, pdf_color_to_rgb, resolve_insert_font
+from font_tools import (
+    line_height_to_factor,
+    pdf_color_to_rgb,
+    resolve_insert_font,
+    resolve_signature_font,
+)
 
 
 # * Normalize text while preserving intentional line breaks.
@@ -10,9 +16,9 @@ def normalize_replacement_text(text):
     return text.replace("\r\n", "\n").replace("\r", "\n").strip()
 
 
-# * Find the smallest expanded rectangle that can fit replacement text.
 # * Dynamically size the replacement text rectangle.
 def find_fitting_text_rect(document, page_number, selected_text_block, replacement_text):
+
     x0, y0, x1, y1 = selected_text_block["bounds"]
     original_rect = fitz.Rect(x0, y0, x1, y1)
 
@@ -104,12 +110,17 @@ def find_fitting_text_rect(document, page_number, selected_text_block, replaceme
     finally:
         test_document.close()
 
+
 # * Replace selected text while preserving detected formatting where possible.
 def replace_selected_text(document, page_number, selected_text_block):
+
     if selected_text_block is None:
         return False
 
-    replacement_text = normalize_replacement_text(selected_text_block["text"])
+    replacement_text = normalize_replacement_text(
+        selected_text_block["text"]
+    )
+
     fit_result = find_fitting_text_rect(
         document,
         page_number,
@@ -118,14 +129,19 @@ def replace_selected_text(document, page_number, selected_text_block):
     )
 
     if fit_result is None:
-        print("Edited text is too large for the selected area. The text block could not be expanded enough to fit.")
+        print(
+            "Edited text is too large for the selected area. "
+            "The text block could not be expanded enough to fit."
+        )
         return False
 
     page = document.load_page(page_number)
+
     page.add_redact_annot(
         fit_result["original_rect"],
         fill=False,
     )
+
     page.apply_redactions(
         images=0,
         graphics=0,
@@ -141,24 +157,47 @@ def replace_selected_text(document, page_number, selected_text_block):
         color=fit_result["rgb"],
     )
 
-    print(f"Text inserted at selected font size {fit_result['font_size']}.")
-    print(f"Text block expanded by {fit_result['chosen_rect'].y1 - fit_result['original_rect'].y1:.2f} points.")
+    print(
+        f"Text inserted at selected font size "
+        f"{fit_result['font_size']}."
+    )
+
+    print(
+        f"Text block expanded by "
+        f"{fit_result['chosen_rect'].y1 - fit_result['original_rect'].y1:.2f} "
+        f"points."
+    )
+
     print(f"Insert textbox result: {result}")
 
     return True
 
+
 # * Reposition existing PDF text without modifying the original document.
-def move_selected_text(document, page_number, selected_text_block, delta_x, delta_y):
+def move_selected_text(
+    document,
+    page_number,
+    selected_text_block,
+    delta_x,
+    delta_y,
+):
+
     if selected_text_block is None:
         return None
 
     working_document = None
 
     try:
-        working_document = fitz.open("pdf", document.tobytes())
+        working_document = fitz.open(
+            "pdf",
+            document.tobytes(),
+        )
+
         page = working_document.load_page(page_number)
 
-        original_rect = fitz.Rect(selected_text_block["bounds"])
+        original_rect = fitz.Rect(
+            selected_text_block["bounds"]
+        )
 
         destination_rect = original_rect + (
             delta_x,
@@ -175,14 +214,18 @@ def move_selected_text(document, page_number, selected_text_block, delta_x, delt
         spans = []
 
         for block in page.get_text("dict")["blocks"]:
+
             if block.get("type") != 0:
                 continue
 
             for line in block["lines"]:
+
                 for span in line["spans"]:
+
                     span_rect = fitz.Rect(span["bbox"])
 
                     if original_rect.contains(span_rect):
+
                         if tuple(line["dir"]) != (1.0, 0.0):
                             working_document.close()
                             return None
@@ -194,7 +237,11 @@ def move_selected_text(document, page_number, selected_text_block, delta_x, delt
             return None
 
         # * Remove original text while preserving images and graphics.
-        page.add_redact_annot(original_rect, fill=False)
+        page.add_redact_annot(
+            original_rect,
+            fill=False,
+        )
+
         page.apply_redactions(
             images=0,
             graphics=0,
@@ -203,7 +250,25 @@ def move_selected_text(document, page_number, selected_text_block, delta_x, delt
 
         # * Reinsert each span using its original baseline.
         for span in spans:
+
             origin_x, origin_y = span["origin"]
+
+            # * Preserve the original signature font.
+            signature_font = resolve_signature_font(
+                span["font"]
+            )
+
+            if signature_font is not None:
+
+                font_options = signature_font
+
+            else:
+
+                font_options = {
+                    "fontname": resolve_insert_font(
+                        span["font"]
+                    ),
+                }
 
             result = page.insert_text(
                 (
@@ -211,9 +276,9 @@ def move_selected_text(document, page_number, selected_text_block, delta_x, delt
                     origin_y + delta_y,
                 ),
                 span["text"],
-                fontname=resolve_insert_font(span["font"]),
                 fontsize=span["size"],
                 color=pdf_color_to_rgb(span["color"]),
+                **font_options,
             )
 
             if result <= 0:
@@ -223,22 +288,32 @@ def move_selected_text(document, page_number, selected_text_block, delta_x, delt
         return working_document
 
     except Exception as error:
+
         if working_document is not None:
             working_document.close()
 
         print(f"Text repositioning failed: {error}")
+
         return None
+
 
 # * Delete the selected content block by redacting it from the PDF.
 def delete_content_block(document, page_number, selected_text_block):
+
     if selected_text_block is None:
         return False
 
     x0, y0, x1, y1 = selected_text_block["bounds"]
+
     original_rect = fitz.Rect(x0, y0, x1, y1)
 
     page = document.load_page(page_number)
-    page.add_redact_annot(original_rect, fill=(1, 1, 1))
+
+    page.add_redact_annot(
+        original_rect,
+        fill=(1, 1, 1),
+    )
+
     page.apply_redactions()
 
     return True

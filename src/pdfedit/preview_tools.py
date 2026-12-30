@@ -1,35 +1,97 @@
 
-
 # * PDF preview and content-application helper functions.
-
-import tempfile
-import time
 
 import fitz
 
-from PySide6.QtGui import QFont, QImage, QImageReader, QPainter, QColor
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import (
+    QFont,
+    QFontDatabase,
+    QFontMetricsF,
+    QImage,
+    QImageReader,
+    QPainter,
+    QColor,
+    QPixmap,
+)
 
-from debug_tools import debug_print
+
+# * Cache registered signature fonts.
+signature_font_cache = {}
 
 
 # * Determine the display width for sized image content.
 def get_image_width(image_size):
-    if image_size == "Small":
-        return 75
-
-    if image_size == "Medium":
-        return 150
-
-    if image_size == "Large":
-        return 250
-
-    if image_size == "X-Large":
-        return 500
-
-    return 150
+    return {
+        "Small": 75,
+        "Medium": 150,
+        "Large": 250,
+        "X-Large": 500,
+    }.get(image_size, 150)
 
 
-# * Apply pending preview content permanently to the active PDF page.
+# * Load images with orientation correction.
+def load_content_image(content):
+    reader = QImageReader(content["image_path"])
+    reader.setAutoTransform(True)
+    return reader.read()
+
+
+# * Resolve the font used for content previews.
+def get_content_font(content):
+    if content["type"] == "Signature":
+        font_path = content["fontfile"]
+
+        if font_path not in signature_font_cache:
+            font_id = QFontDatabase.addApplicationFont(font_path)
+            families = QFontDatabase.applicationFontFamilies(font_id)
+
+            signature_font_cache[font_path] = (
+                families[0] if families else "Helvetica"
+            )
+
+        font_name = signature_font_cache[font_path]
+
+    else:
+        font_name = content.get("font", "Helvetica")
+
+    font = QFont(font_name)
+    font.setPixelSize(max(1, round(content["size"])))
+
+    return font
+
+
+# * Calculate the bounds of movable content.
+def get_content_bounds(content, x, y):
+    if content["type"] == "Image":
+        image = load_content_image(content)
+
+        if image.isNull():
+            return None
+
+        width = get_image_width(content["size"])
+        height = width * image.height() / image.width()
+
+        return fitz.Rect(
+            x,
+            y,
+            x + width,
+            y + height,
+        )
+
+    font = get_content_font(content)
+    metrics = QFontMetricsF(font)
+    bounds = metrics.boundingRect(content["text"])
+
+    return fitz.Rect(
+        x + bounds.left(),
+        y + bounds.top(),
+        x + bounds.right(),
+        y + bounds.bottom(),
+    )
+
+
+# * Store placed content for repositioning before Save As.
 def apply_preview_content(window):
     if window.preview_content is None:
         return False
@@ -37,140 +99,76 @@ def apply_preview_content(window):
     content = window.preview_content["content"]
     x = window.preview_content["x"]
     y = window.preview_content["y"]
-    start_time = time.time()
 
-    page = window.document.load_page(window.current_page)
+    if get_content_bounds(content, x, y) is None:
+        print("Content could not be loaded.")
+        return False
 
-    if content["type"] == "Text":
-        window.movable_text_items.append({
-            "page": window.current_page,
-            "content": content.copy(),
-            "x": x,
-            "y": y,
-        })
-
-    elif content["type"] == "Date":
-        page.insert_text(
-            (x, y),
-            content["text"],
-            fontname=content["font"],
-            fontsize=content["size"],
-            color=content["color"],
-        )
-
-    elif content["type"] == "Signature":
-        debug_print(
-            f"Using signature fontfile: {content['fontfile']}"
-        )
-
-        page.insert_text(
-            (x, y),
-            content["text"],
-            fontname="signaturefont",
-            fontfile=content["fontfile"],
-            fontsize=content["size"],
-            color=content["color"],
-        )
-
-    elif content["type"] == "Image":
-        image_path = content["image_path"]
-        image_size = content["size"]
-
-        reader = QImageReader(image_path)
-        reader.setAutoTransform(True)
-        image = reader.read()
-
-        print(f"Image read: {time.time() - start_time:.2f}s")
-        debug_print(f"Image loaded: isNull={image.isNull()}")
-
-        if image.isNull():
-            print("Image could not be loaded.")
-            return False
-
-        original_width = image.width()
-        original_height = image.height()
-        width = get_image_width(image_size)
-        aspect_ratio = original_height / original_width
-        height = int(width * aspect_ratio)
-
-        image_rect = fitz.Rect(
-            x,
-            y,
-            x + width,
-            y + height,
-        )
-
-        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as temp_file:
-            corrected_image_path = temp_file.name
-
-        scaled_image = image.scaled(
-            int(width),
-            int(height),
-        )
-
-        scaled_image.save(corrected_image_path, "PNG")
-
-        page.insert_image(
-            image_rect,
-            filename=corrected_image_path,
-        )
-
-        print(f"Image saved: {time.time() - start_time:.2f}s")
+    window.movable_text_items.append({
+        "page": window.current_page,
+        "content": content.copy(),
+        "x": x,
+        "y": y,
+    })
 
     window.preview_content = None
     window.has_unsaved_changes = True
 
-    print(f"Before render: {time.time() - start_time:.2f}s")
     window.render_page()
-    print(f"Total time: {time.time() - start_time:.2f}s")
 
     return True
 
 
-# * Draw text-like preview content on the rendered page image.
+# * Draw text-like preview content.
 def draw_text_preview(painter, content, x, y):
     red, green, blue = content["color"]
-    painter.setFont(QFont(content["font"], content["size"]))
+
+    painter.setFont(get_content_font(content))
+
     painter.setPen(QColor(
         int(red * 255),
         int(green * 255),
         int(blue * 255),
     ))
-    painter.drawText(x, y, content["text"])
 
-
-# * Draw signature preview content on the rendered page image.
-def draw_signature_preview(painter, content, x, y):
-    red, green, blue = content["color"]
-    painter.setFont(QFont(content.get("font", "Zapfino"), content["size"]))
-    painter.setPen(QColor(
-        int(red * 255),
-        int(green * 255),
-        int(blue * 255),
-    ))
-    painter.drawText(x, y, content["text"])
-
-
-# * Draw image preview content on the rendered page image.
-def draw_image_preview(painter, content, x, y):
-    preview_image = QImage(content["image_path"])
-
-    if preview_image.isNull():
-        return
-
-    width = get_image_width(content["size"])
-    aspect_ratio = preview_image.height() / preview_image.width()
-    height = int(width * aspect_ratio)
-
-    painter.drawImage(
-        x,
-        y,
-        preview_image.scaled(width, height)
+    painter.drawText(
+        QPointF(x, y),
+        content["text"],
     )
 
 
-# * Draw any active preview content on the rendered page image.
-def draw_preview_content(image, preview_content):
+# * Draw signature preview content.
+def draw_signature_preview(painter, content, x, y):
+    draw_text_preview(painter, content, x, y)
+
+
+# * Draw image preview content.
+def draw_image_preview(painter, content, x, y):
+    image = load_content_image(content)
+
+    if image.isNull():
+        return
+
+    width = get_image_width(content["size"])
+    height = width * image.height() / image.width()
+
+    painter.drawImage(
+        QRectF(x, y, width, height),
+        image,
+    )
+
+
+# * Draw any supported content type.
+def draw_movable_content(painter, content, x, y):
+    if content["type"] in ["Text", "Date", "Signature"]:
+        draw_text_preview(painter, content, x, y)
+
+    elif content["type"] == "Image":
+        draw_image_preview(painter, content, x, y)
+
+
+# * Draw active preview content at the current zoom level.
+def draw_preview_content(image, preview_content, zoom_level=1.0):
     if preview_content is None:
         return
 
@@ -180,13 +178,78 @@ def draw_preview_content(image, preview_content):
 
     painter = QPainter(image)
 
-    if content["type"] in ["Text", "Date"]:
-        draw_text_preview(painter, content, x, y)
+    painter.scale(zoom_level, zoom_level)
 
-    elif content["type"] == "Signature":
-        draw_signature_preview(painter, content, x, y)
-
-    elif content["type"] == "Image":
-        draw_image_preview(painter, content, x, y)
+    draw_movable_content(
+        painter,
+        content,
+        x,
+        y,
+    )
 
     painter.end()
+
+
+# * Generate an independent graphics pixmap for movable content.
+def create_content_pixmap(content, zoom_level):
+
+    bounds = get_content_bounds(content, 0, 0)
+
+    if bounds is None:
+        return None
+
+    # * Allow space for text and signature font overhang.
+    padding = 0
+
+    if content["type"] != "Image":
+        padding = content["size"]
+
+    x0 = bounds.x0 - padding
+    y0 = bounds.y0 - padding
+    x1 = bounds.x1 + padding
+    y1 = bounds.y1 + padding
+
+    width = max(1, round((x1 - x0) * zoom_level))
+    height = max(1, round((y1 - y0) * zoom_level))
+
+    # * Create a transparent graphics surface.
+    pixmap = QPixmap(width, height)
+    pixmap.fill(Qt.GlobalColor.transparent)
+
+    painter = QPainter(pixmap)
+
+    painter.setRenderHint(
+        QPainter.RenderHint.Antialiasing,
+        True,
+    )
+
+    painter.setRenderHint(
+        QPainter.RenderHint.TextAntialiasing,
+        True,
+    )
+
+    painter.setRenderHint(
+        QPainter.RenderHint.SmoothPixmapTransform,
+        True,
+    )
+
+    painter.scale(zoom_level, zoom_level)
+
+    painter.translate(-x0, -y0)
+
+    # * Reuse the established content-rendering logic.
+    draw_movable_content(
+        painter,
+        content,
+        0,
+        0,
+    )
+
+    painter.end()
+
+    # * Preserve the original placement coordinates.
+    return {
+        "pixmap": pixmap,
+        "offset_x": x0 * zoom_level,
+        "offset_y": y0 * zoom_level,
+    }

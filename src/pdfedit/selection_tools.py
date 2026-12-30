@@ -25,23 +25,40 @@ def find_text_block_at_click(page, x, y):
 
 # * Find the image block located at the clicked PDF coordinates.
 def find_image_block_at_click(page, x, y):
+
     images = page.get_images(full=True)
+    matching_images = []
 
     for image in images:
+
         xref = image[0]
         image_rects = page.get_image_rects(xref)
 
         for image_rect in image_rects:
-            if image_rect.x0 <= x <= image_rect.x1 and image_rect.y0 <= y <= image_rect.y1:
-                return {
+
+            if image_rect.contains(fitz.Point(x, y)):
+
+                matching_images.append({
                     "type": "Image",
                     "xref": xref,
-                    "bounds": (image_rect.x0, image_rect.y0, image_rect.x1, image_rect.y1),
+                    "bounds": (
+                        image_rect.x0,
+                        image_rect.y0,
+                        image_rect.x1,
+                        image_rect.y1,
+                    ),
                     "width": image_rect.width,
                     "height": image_rect.height,
-                }
+                })
 
-    return None
+    if not matching_images:
+        return None
+
+    # * Prioritize the smallest image at the clicked position.
+    return min(
+        matching_images,
+        key=lambda image: image["width"] * image["height"],
+    )
 
 
 # * Extract font, color, and line-height metadata for a selected text block.

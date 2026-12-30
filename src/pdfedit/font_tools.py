@@ -1,5 +1,8 @@
 # * Font and text-formatting helper functions.
 
+import sys
+from pathlib import Path
+
 
 # * Resolve the best available font for text insertion.
 def resolve_insert_font(detected_font):
@@ -92,3 +95,50 @@ def line_height_to_factor(line_height, font_size):
         return 1.2
 
     return line_height / font_size
+
+# * Resolve the original signature font and bundled font file.
+def resolve_signature_font(detected_font):
+
+    if detected_font is None:
+        return None
+
+    font_name = str(detected_font).split("+")[-1]
+    font_name = "".join(
+        character for character in font_name.lower()
+        if character.isalnum()
+    )
+
+    signature_fonts = {
+        "greatvibes": (
+            "signature_greatvibes",
+            "GreatVibes-Regular.ttf",
+        ),
+        "allura": (
+            "signature_allura",
+            "allura-regular.ttf",
+        ),
+        "dancingscript": (
+            "signature_dancing",
+            "DancingScript-Regular.ttf",
+        ),
+    }
+
+    if getattr(sys, "frozen", False):
+        font_dir = Path(sys._MEIPASS) / "assets" / "fonts"
+    else:
+        font_dir = (
+            Path(__file__).resolve().parents[2]
+            / "assets"
+            / "fonts"
+        )
+
+    for signature_name, font_details in signature_fonts.items():
+
+        if signature_name in font_name:
+
+            return {
+                "fontname": font_details[0],
+                "fontfile": str(font_dir / font_details[1]),
+            }
+
+    return None
