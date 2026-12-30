@@ -3,6 +3,7 @@
 import fitz
 from PIL import Image, ImageOps
 from io import BytesIO
+from debug_tools import debug_print
 def replace_selected_image(
     document,
     page_number,
@@ -29,11 +30,11 @@ def replace_selected_image(
     x0, y0, x1, y1 = selected_image_region["bounds"]
     image_rect = (x0, y0, x1, y1)
 
-    print("Replace selected image called.")
-    print(f"Original bounds: {selected_image['bounds']}")
-    print(f"Original XREF: {selected_image['xref']}")
-    print(f"Replacement file: {replacement_path}")
-    print(f"Selected region bounds: {image_rect}")
+    debug_print("Replace selected image called.")
+    debug_print(f"Original bounds: {selected_image['bounds']}")
+    debug_print(f"Original XREF: {selected_image['xref']}")
+    debug_print(f"Replacement file: {replacement_path}")
+    debug_print(f"Selected region bounds: {image_rect}")
 
     page = document.load_page(page_number)
     # Load the replacement and correct EXIF orientation.

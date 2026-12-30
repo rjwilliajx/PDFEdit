@@ -10,6 +10,8 @@ from font_tools import (
     resolve_signature_font,
 )
 
+from debug_tools import debug_print
+
 
 # * Normalize text while preserving intentional line breaks.
 def normalize_replacement_text(text):
@@ -157,18 +159,18 @@ def replace_selected_text(document, page_number, selected_text_block):
         color=fit_result["rgb"],
     )
 
-    print(
+    debug_print(
         f"Text inserted at selected font size "
         f"{fit_result['font_size']}."
     )
 
-    print(
+    debug_print(
         f"Text block expanded by "
         f"{fit_result['chosen_rect'].y1 - fit_result['original_rect'].y1:.2f} "
         f"points."
     )
 
-    print(f"Insert textbox result: {result}")
+    debug_print(f"Insert textbox result: {result}")
 
     return True
 

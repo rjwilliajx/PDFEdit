@@ -531,7 +531,7 @@ class PDFEditWindow(QMainWindow):
         if content_type is None:
             return
 
-        print(f"Selected Content Type: {content_type}")
+        debug_print(f"Selected Content Type: {content_type}")
 
         if content_type == "Text":
             self.add_text()
@@ -549,7 +549,7 @@ class PDFEditWindow(QMainWindow):
             self.add_qr_code()
 
         else:
-            print(f"{content_type} selected")
+            debug_print(f"{content_type} selected")
 
     def add_text(self):
 
@@ -668,7 +668,7 @@ class PDFEditWindow(QMainWindow):
         }
         self.pending_content = None
         self.repeat_text_mode = False
-        print("Move the preview into position, then click to place it.")
+        debug_print("Move the preview into position, then click to place it.")
         self.render_page()
         return True
 
@@ -792,7 +792,7 @@ class PDFEditWindow(QMainWindow):
                 return
             self.preview_content["x"], self.preview_content["y"] = position
 
-            print(
+            debug_print(
                 f"Committing preview at X={self.preview_content['x']}, "
                 f"Y={self.preview_content['y']}"
             )
@@ -855,7 +855,7 @@ class PDFEditWindow(QMainWindow):
                     self.region_end_y = y
                     self.selected_image_region = None
 
-                    print(
+                    debug_print(
                         f"Started image-region selection at X={x}, Y={y}"
                     )
 
@@ -949,7 +949,7 @@ class PDFEditWindow(QMainWindow):
             if preview_document is not None:
                 preview_document.close()
 
-            print(f"Text drag preview failed: {error}")
+            debug_print(f"Text drag preview failed: {error}")
 
             return False
 
@@ -1049,7 +1049,7 @@ class PDFEditWindow(QMainWindow):
             if preview_document is not None:
                 preview_document.close()
 
-            print(f"Image drag preview failed: {error}")
+            debug_print(f"Image drag preview failed: {error}")
 
             return False
 
@@ -1353,9 +1353,9 @@ class PDFEditWindow(QMainWindow):
             if self.selected_image_region is not None:
                 x0, y0, x1, y1 = self.selected_image_region["bounds"]
 
-                print("Image region selected:")
+                debug_print("Image region selected:")
 
-                print(
+                debug_print(
                     f"Bounds: X={x0:.2f} to {x1:.2f}, "
                     f"Y={y0:.2f} to {y1:.2f}"
                 )
@@ -1376,7 +1376,7 @@ class PDFEditWindow(QMainWindow):
             self.selected_content = None
             self.selected_text_block = None
 
-            print("No PDF is open.")
+            debug_print("No PDF is open.")
             return
 
         page = self.document.load_page(self.current_page)
@@ -1390,7 +1390,7 @@ class PDFEditWindow(QMainWindow):
         if self.selected_content is None:
             self.selected_text_block = None
 
-            print("No editable content found at that location.")
+            debug_print("No editable content found at that location.")
 
             self.render_page()
             return
@@ -1398,9 +1398,9 @@ class PDFEditWindow(QMainWindow):
         x0, y0, x1, y1 = self.selected_content["bounds"]
         content_type = self.selected_content["type"]
 
-        print(f"Clicked {content_type.lower()} block:")
+        debug_print(f"Clicked {content_type.lower()} block:")
 
-        print(
+        debug_print(
             f"Bounds: X={x0:.2f} to {x1:.2f}, "
             f"Y={y0:.2f} to {y1:.2f}"
         )
@@ -1409,15 +1409,15 @@ class PDFEditWindow(QMainWindow):
 
             self.selected_text_block = self.selected_content
 
-            print(f"Text: {self.selected_text_block['text']}")
+            debug_print(f"Text: {self.selected_text_block['text']}")
 
-            print(
+            debug_print(
                 f"Font: {self.selected_text_block['font_name']}, "
                 f"Size: {self.selected_text_block['font_size']}, "
                 f"Color: {self.selected_text_block['color']}"
             )
 
-            print(
+            debug_print(
                 f"Line height: "
                 f"{self.selected_text_block['line_height']}"
             )
@@ -1426,9 +1426,9 @@ class PDFEditWindow(QMainWindow):
 
             self.selected_text_block = None
 
-            print(f"XREF: {self.selected_content['xref']}")
+            debug_print(f"XREF: {self.selected_content['xref']}")
 
-            print(
+            debug_print(
                 f"Image size: {self.selected_content['width']:.2f} x "
                 f"{self.selected_content['height']:.2f} points"
             )

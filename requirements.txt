@@ -1,4 +1,4 @@
-PyMuPDF
-Pillow
-PySide6
-qrcode[pil]
+PyMuPDF==1.27.2.3
+Pillow==12.2.0
+PySide6==6.11.1
+qrcode[pil]==8.2
